@@ -17,6 +17,7 @@ Wire format to the browser, all text JSON:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import time
 from collections import deque
 from contextlib import suppress
@@ -232,15 +233,18 @@ class EqBarsTapManager:
             await asyncio.sleep(IDLE_POLL_SECONDS)
             return None
         queue, item, buffer = source
-        cursor = self._align(tap, cursor, item, queue.corrected_elapsed_time, buffer, queue.playback_speed)
+        cursor = self._align(tap, cursor, item, queue, buffer)
         if cursor.next_chunk >= buffer.first_buffered_chunk + buffer.seconds_available:
             await asyncio.sleep(IDLE_POLL_SECONDS)
             return cursor
         try:
             pcm = await buffer.read_chunk_for_analysis(cursor.next_chunk)
-        except (AudioBufferEOF, AudioBufferDiscarded):
-            # past the end of a track that is still finishing, or evicted from
-            # the retained window; the next pass catches up
+        except AudioBufferEOF:
+            # past the end of a track that is still finishing
+            await asyncio.sleep(IDLE_POLL_SECONDS)
+            return cursor
+        except AudioBufferDiscarded:
+            # evicted from the retained window; the next pass catches up
             await asyncio.sleep(IDLE_POLL_SECONDS)
             return cursor
         self._emit_chunk(tap, cursor, pcm, buffer.pcm_format)
@@ -269,9 +273,8 @@ class EqBarsTapManager:
         tap: EqBarsTap,
         cursor: _TrackCursor | None,
         item: QueueItem,
-        playhead: float,
+        queue: PlayerQueue,
         buffer: AudioBuffer,
-        speed: float = 1.0,
     ) -> _TrackCursor:
         """
         Return a cursor whose timeline still matches what the player is playing.
@@ -279,6 +282,8 @@ class EqBarsTapManager:
         A new track, a seek, a resume or a speed change re-anchors the media
         timeline to the relay clock.
         """
+        playhead = queue.corrected_elapsed_time
+        speed = queue.playback_speed
         oldest = buffer.first_buffered_chunk
         if (
             cursor is not None
@@ -323,35 +328,28 @@ class EqBarsTapManager:
             # stamped at the end of the window, the instant it finishes sounding
             end_media = cursor.carry_media + offset / sample_rate
             ts_us = cursor.media_to_clock_us(end_media)
-            tap.fan_out(dumps({"type": "bands", "payload": {"ts_us": ts_us, "levels": levels}}).decode())
+            tap.fan_out(
+                dumps({"type": "bands", "payload": {"ts_us": ts_us, "levels": levels}}).decode()
+            )
         cursor.carry = mono[offset:].copy()
         cursor.carry_media += offset / sample_rate
         cursor.next_chunk += 1
 
 
+@dataclasses.dataclass
 class _TrackCursor:
     """Where a tap has read to in the current track, and how its media time maps to the clock."""
 
-    def __init__(
-        self,
-        item_id: str,
-        anchor_us: int,
-        next_chunk: int,
-        carry: np.ndarray,
-        carry_media: float,
-        speed: float = 1.0,
-    ) -> None:
-        """Initialize the cursor."""
-        self.item_id = item_id
-        # Clock time at which this track's media time zero was (or will be) audible.
-        self.anchor_us = anchor_us
-        # Next 1-second buffer chunk to read; chunk N is second N of the track.
-        self.next_chunk = next_chunk
-        # Samples left over from the previous chunk, and the media time they start at.
-        self.carry = carry
-        self.carry_media = carry_media
-        # Media seconds per wall-clock second (atempo, audiobooks/podcasts).
-        self.speed = speed
+    item_id: str
+    # Clock time at which this track's media time zero was (or will be) audible.
+    anchor_us: int
+    # Next 1-second buffer chunk to read; chunk N is second N of the track.
+    next_chunk: int
+    # Samples left over from the previous chunk, and the media time they start at.
+    carry: np.ndarray
+    carry_media: float
+    # Media seconds per wall-clock second (atempo, audiobooks/podcasts).
+    speed: float = 1.0
 
     def playhead(self) -> float:
         """Return where the anchor says the audible playhead is now, in media seconds."""
@@ -451,33 +449,42 @@ class EqBarsRelay:
         Ingress requests are authenticated by Home Assistant via headers;
         everything else must send {"type": "auth", "token": ...} first.
         """
-
-        async def reject(reason: bytes) -> bool:
-            self.logger.warning("Rejected viewer from %s: %s", request.remote, reason.decode())
-            await ws.close(code=4001, message=reason)
-            return False
-
         if is_request_from_ingress(request):
-            if await get_authenticated_user(request) is None:
-                return await reject(b"Ingress authentication failed")
-            return True
+            if await get_authenticated_user(request) is not None:
+                return True
+            reason = b"Ingress authentication failed"
+        else:
+            reason = await self._auth_reason(ws)
+            if reason is None:
+                await ws.send_str('{"type": "auth_ok"}')
+                return True
+        self.logger.warning("Rejected viewer from %s: %s", request.remote, reason.decode())
+        await ws.close(code=4001, message=reason)
+        return False
+
+    async def _auth_reason(self, ws: web.WebSocketResponse) -> bytes | None:
+        """
+        Run the token handshake for a non-ingress viewer.
+
+        :param ws: The prepared WebSocket response.
+        :return: Why the handshake failed, or None when it succeeded.
+        """
         try:
             async with asyncio.timeout(10):
                 msg = await ws.receive()
         except TimeoutError:
-            return await reject(b"Authentication timed out")
+            return b"Authentication timed out"
         if msg.type != WSMsgType.TEXT:
-            return await reject(b"Expected text message for auth")
+            return b"Expected text message for auth"
         try:
             auth_data = loads(msg.data)
         except ValueError:
-            return await reject(b"Invalid JSON in auth message")
+            return b"Invalid JSON in auth message"
         if auth_data.get("type") != "auth" or not (token := auth_data.get("token")):
-            return await reject(b"First message must be auth with a token")
+            return b"First message must be auth with a token"
         if await self.mass.webserver.auth.authenticate_with_token(token) is None:
-            return await reject(b"Invalid or expired token")
-        await ws.send_str('{"type": "auth_ok"}')
-        return True
+            return b"Invalid or expired token"
+        return None
 
     async def _serve_session(self, ws: web.WebSocketResponse, queue: ViewerQueue) -> None:
         """Pump band frames to the browser and answer its time-sync pings."""

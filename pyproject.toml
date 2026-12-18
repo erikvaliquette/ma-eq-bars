@@ -129,6 +129,8 @@ convention = "pep257"
 [tool.ruff.lint.per-file-ignores]
 # command line scripts
 "scripts/**" = ["INP001", "T201"]
+# unload() keeps the boolean of the base Provider signature
+"ma_eq_bars/provider.py" = ["FBT001", "FBT002"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false
