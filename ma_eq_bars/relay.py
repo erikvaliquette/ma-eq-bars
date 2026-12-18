@@ -11,7 +11,8 @@ Wire format to the browser, all text JSON:
   ts_us is the server-clock time (monotonic µs) at which the window is audible
 - {"type":"stream/clear"} - the track changed or was seeked; drop old levels
 - {"type":"stream/end"} - playback stopped
-- replies to {"type":"client/time"} with {"type":"server/time","ts_us":int}
+- replies to {"type":"client/time","payload":{"client_transmitted":int}} with
+  {"type":"server/time","payload":{"client_transmitted":int,"server_received":int,"server_transmitted":int}}
 """
 
 from __future__ import annotations
@@ -53,6 +54,10 @@ FFT_SIZE = 2048
 # Poll interval while there is nothing to read: idle player, or the tap having
 # read as far ahead as the buffer retains.
 IDLE_POLL_SECONDS = 0.5
+# How long a passive read may sit waiting for the next chunk to land. A rolling
+# buffer hands each chunk to the player as it arrives, so the read must be
+# pending to catch one; a few seconds keeps pause/stop detection responsive.
+READ_WAIT_SECONDS = 3.0
 # Gap between the anchored playhead and the queue's reported position that
 # means the audio moved (a seek) rather than coarse position reporting.
 RESYNC_THRESHOLD_SECONDS = 3.0
@@ -157,6 +162,8 @@ class EqBarsTap:
         self.player_id = player_id
         self.queues: set[ViewerQueue] = set()
         self.task: asyncio.Task[None] | None = None
+        self.state: str | None = None
+        self.emitted = 0
 
     def fan_out(self, message: str) -> None:
         """Deliver a JSON message to every attached viewer queue."""
@@ -220,7 +227,7 @@ class EqBarsTapManager:
             try:
                 cursor = await self._read_once(tap, cursor)
             except Exception as err:  # noqa: BLE001 - a source failing mid-track is a playback problem
-                self.logger.debug("Tap for %s could not read: %s", tap.player_id, err)
+                self.logger.debug("Tap for %s could not read: %r", tap.player_id, err)
                 cursor = None
                 await asyncio.sleep(IDLE_POLL_SECONDS)
 
@@ -234,11 +241,19 @@ class EqBarsTapManager:
             return None
         queue, item, buffer = source
         cursor = self._align(tap, cursor, item, queue, buffer)
-        if cursor.next_chunk >= buffer.first_buffered_chunk + buffer.seconds_available:
+        try:
+            # a bounded wait beats polling seconds_available: chunks that are
+            # about to land get caught without an idle spin. On a rolling buffer
+            # (live radio) the player still wins the chunk before a passive
+            # read can observe it, so live streams emit nothing — an upstream
+            # AudioBuffer limitation shared with the MilkDrop tap.
+            pcm = await asyncio.wait_for(
+                buffer.read_chunk_for_analysis(cursor.next_chunk), READ_WAIT_SECONDS
+            )
+        except TimeoutError:
+            # nothing landed this pass; the next one rechecks the queue state
             await asyncio.sleep(IDLE_POLL_SECONDS)
             return cursor
-        try:
-            pcm = await buffer.read_chunk_for_analysis(cursor.next_chunk)
         except AudioBufferEOF:
             # past the end of a track that is still finishing
             await asyncio.sleep(IDLE_POLL_SECONDS)
@@ -255,18 +270,30 @@ class EqBarsTapManager:
 
     def _playing_source(self, player_id: str) -> tuple[PlayerQueue, QueueItem, AudioBuffer] | None:
         """Return the queue, item and PCM buffer of what a player is playing right now."""
+        tap = self._taps.get(player_id)
+        state = "playing"
         queue = self.mass.player_queues.get_active_queue(player_id)
-        if queue is None or queue.state != PlaybackState.PLAYING:
-            return None
-        item = queue.current_item
-        if item is None or item.streamdetails is None:
-            return None
-        # An external source (a provider streaming straight to the device) has
-        # no buffer here, so there is no audio for us to read.
-        buffer = cast("AudioBuffer | None", item.streamdetails.buffer)
-        if buffer is None:
-            return None
-        return queue, item, buffer
+        if queue is None:
+            state = "no_queue"
+        elif queue.state != PlaybackState.PLAYING:
+            state = f"queue_{queue.state}"
+        else:
+            item = queue.current_item
+            if item is None:
+                state = "no_item"
+            elif item.streamdetails is None:
+                state = "no_streamdetails"
+            elif (buffer := cast("AudioBuffer | None", item.streamdetails.buffer)) is None:
+                state = "no_buffer"
+            else:
+                if tap is not None and tap.state != state:
+                    tap.state = state
+                    self.logger.debug("EQ bars tap for %s reading buffer", player_id)
+                return queue, item, buffer
+        if tap is not None and tap.state != state:
+            tap.state = state
+            self.logger.debug("EQ bars tap for %s sees %s", player_id, state)
+        return None
 
     def _align(
         self,
@@ -334,6 +361,11 @@ class EqBarsTapManager:
         cursor.carry = mono[offset:].copy()
         cursor.carry_media += offset / sample_rate
         cursor.next_chunk += 1
+        tap.emitted += 1
+        if tap.emitted % 10 == 1:
+            self.logger.debug(
+                "EQ bars tap for %s emitted chunk %d", tap.player_id, tap.emitted
+            )
 
 
 @dataclasses.dataclass
@@ -505,8 +537,20 @@ class EqBarsRelay:
                     self.logger.debug("Ignoring malformed viewer message", exc_info=True)
                     continue
                 if data.get("type") == "client/time":
+                    received_us = server_now_us()
                     await ws.send_str(
-                        dumps({"type": "server/time", "ts_us": server_now_us()}).decode()
+                        dumps(
+                            {
+                                "type": "server/time",
+                                "payload": {
+                                    "client_transmitted": (data.get("payload") or {}).get(
+                                        "client_transmitted"
+                                    ),
+                                    "server_received": received_us,
+                                    "server_transmitted": server_now_us(),
+                                },
+                            }
+                        ).decode()
                     )
                 elif data.get("type") == "client/goodbye":
                     break

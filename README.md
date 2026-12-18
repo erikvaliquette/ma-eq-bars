@@ -15,6 +15,10 @@ MA webserver (`/ma_eq_bars?player=<player_id>`) that sends JSON frames:
 A viewer authenticates like the MilkDrop visualizer relay: ingress requests via Home Assistant
 headers, other connections with an `{"type": "auth", "token": ...}` first message.
 
+Known limitation: live sources with no seekable duration (internet radio) fill a rolling
+buffer that hands each chunk to exactly one reader, so no band frames are produced for them —
+the same gap the built-in MilkDrop tap has.
+
 ## Install
 
 An administrator of a Music Assistant server enables the community catalog under
