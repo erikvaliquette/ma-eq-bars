@@ -15,6 +15,15 @@ MA webserver (`/ma_eq_bars?player=<player_id>`) that sends JSON frames:
 A viewer authenticates like the MilkDrop visualizer relay: ingress requests via Home Assistant
 headers, other connections with an `{"type": "auth", "token": ...}` first message.
 
+## Viewing
+
+The plugin ships its own viewer as a [provider page](https://contributors.music-assistant.io/providers/pages/).
+Once installed, **EQ Bars** appears in the Music Assistant sidebar; the page renders the bars on a
+canvas with a player picker, and talks to the relay over a scope-checked WebSocket sub-route — no
+token needed, since the server already authorizes the page session for `players.read`.
+
+The raw relay stays available for custom frontends that prefer to draw their own viewer.
+
 Known limitation: live sources with no seekable duration (internet radio) fill a rolling
 buffer that hands each chunk to exactly one reader, so no band frames are produced for them —
 the same gap the built-in MilkDrop tap has.
