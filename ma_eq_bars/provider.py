@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from music_assistant_models.config_entries import ConfigEntry, ConfigEntryType
+from music_assistant_models.config_entries import ConfigEntry
+from music_assistant_models.enums import ConfigEntryType
 
 from music_assistant.models.plugin import PluginProvider
 
@@ -76,22 +77,27 @@ class EqBarsProvider(PluginProvider):
     @property
     def bars(self) -> int:
         """Return the configured number of equalizer bars."""
-        return int(self.config.values.get("bars", DEFAULT_BARS))
+        value = self.config.get_value("bars", DEFAULT_BARS)
+        return int(value) if isinstance(value, (int, float)) else DEFAULT_BARS
 
     @property
     def min_freq(self) -> int:
         """Return the frequency of the leftmost bar in Hz."""
-        return int(self.config.values.get("min_freq", DEFAULT_MIN_FREQ))
+        value = self.config.get_value("min_freq", DEFAULT_MIN_FREQ)
+        return int(value) if isinstance(value, (int, float)) else DEFAULT_MIN_FREQ
 
     @property
     def max_freq(self) -> int:
         """Return the frequency of the rightmost bar in Hz."""
-        return int(self.config.values.get("max_freq", DEFAULT_MAX_FREQ))
+        value = self.config.get_value("max_freq", DEFAULT_MAX_FREQ)
+        return int(value) if isinstance(value, (int, float)) else DEFAULT_MAX_FREQ
 
     @property
     def smoothing(self) -> float:
         """Return how much each bar keeps of its previous level, clamped to 0..0.95."""
-        return min(0.95, max(0.0, float(self.config.values.get("smoothing", DEFAULT_SMOOTHING))))
+        value = self.config.get_value("smoothing", DEFAULT_SMOOTHING)
+        level = float(value) if isinstance(value, (int, float)) else DEFAULT_SMOOTHING
+        return min(0.95, max(0.0, level))
 
     async def loaded_in_mass(self) -> None:
         """Register the WebSocket relay once the provider is loaded."""

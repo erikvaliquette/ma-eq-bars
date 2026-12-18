@@ -2,8 +2,8 @@
 
 from music_assistant_models.enums import ProviderTier
 
+from ma_eq_bars.provider import EqBarsProvider
 from music_assistant.mass import MusicAssistant
-from music_assistant.models.plugin import PluginProvider
 from tests import DOMAIN
 
 
@@ -17,7 +17,7 @@ async def test_provider_instance(mass: MusicAssistant) -> None:
     step = await mass.config.setup_provider(DOMAIN)
     assert step.result is not None
     provider = mass.get_provider(step.result["instance_id"])
-    assert isinstance(provider, PluginProvider)
+    assert isinstance(provider, EqBarsProvider)
     entries = await provider.get_config_entries()
     keys = {entry.key for entry in entries}
     assert {"bars", "min_freq", "max_freq", "smoothing"} <= keys

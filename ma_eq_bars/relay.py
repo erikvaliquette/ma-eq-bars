@@ -437,7 +437,7 @@ class EqBarsRelay:
         """Return the player a viewer asked for, or the first playing player."""
         if query:
             return self.mass.players.get_player(query)
-        for player in self.mass.players.all_players:
+        for player in self.mass.players.all_players():
             if player.state == PlaybackState.PLAYING:
                 return player
         return None
@@ -452,12 +452,13 @@ class EqBarsRelay:
         if is_request_from_ingress(request):
             if await get_authenticated_user(request) is not None:
                 return True
-            reason = b"Ingress authentication failed"
+            reason: bytes = b"Ingress authentication failed"
         else:
-            reason = await self._auth_reason(ws)
-            if reason is None:
+            auth_reason = await self._auth_reason(ws)
+            if auth_reason is None:
                 await ws.send_str('{"type": "auth_ok"}')
                 return True
+            reason = auth_reason
         self.logger.warning("Rejected viewer from %s: %s", request.remote, reason.decode())
         await ws.close(code=4001, message=reason)
         return False
