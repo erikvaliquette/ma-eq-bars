@@ -438,7 +438,7 @@ class EqBarsRelay:
         if query:
             return self.mass.players.get_player(query)
         for player in self.mass.players.all_players():
-            if player.state == PlaybackState.PLAYING:
+            if player.playback_state == PlaybackState.PLAYING:
                 return player
         return None
 
