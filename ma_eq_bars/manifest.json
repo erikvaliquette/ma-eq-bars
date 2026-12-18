@@ -1,0 +1,12 @@
+{
+  "type": "plugin",
+  "stage": "alpha",
+  "domain": "ma_eq_bars",
+  "name": "EQ Bars Visualizer",
+  "description": "Stream real-time spectrum band levels from any playing player to the Music Assistant web interface, rendered as classic bouncing equalizer bars. The audio is read passively from the PCM Music Assistant is already decoding for playback, so it works whatever protocol the player renders over.",
+  "codeowners": ["@erikvaliquette"],
+  "provides": ["visualizer"],
+  "requirements": [],
+  "documentation": "https://github.com/erikvaliquette/ma-eq-bars#readme",
+  "multi_instance": false
+}

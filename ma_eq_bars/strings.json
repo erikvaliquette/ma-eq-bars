@@ -1,0 +1,24 @@
+{
+  "manifest": {
+    "name": "EQ Bars Visualizer",
+    "description": "Stream real-time spectrum band levels from any playing player to the Music Assistant web interface, rendered as classic bouncing equalizer bars. The audio is read passively from the PCM Music Assistant is already decoding for playback, so it works whatever protocol the player renders over."
+  },
+  "config": {
+    "bars": {
+      "label": "Number of bars",
+      "description": "How many frequency bands the equalizer shows, spaced logarithmically."
+    },
+    "min_freq": {
+      "label": "Lowest frequency (Hz)",
+      "description": "The frequency of the leftmost bar."
+    },
+    "max_freq": {
+      "label": "Highest frequency (Hz)",
+      "description": "The frequency of the rightmost bar."
+    },
+    "smoothing": {
+      "label": "Smoothing",
+      "description": "How much each bar keeps of its previous level, 0 to 0.95. Higher values make the bars move more slowly."
+    }
+  }
+}
