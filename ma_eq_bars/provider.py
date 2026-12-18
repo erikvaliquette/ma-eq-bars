@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from aiohttp import web
 from music_assistant_models.config_entries import ConfigEntry
 from music_assistant_models.enums import ConfigEntryType
 
 from music_assistant.models.plugin import PluginProvider
 
+from .page import PAGE_HTML
 from .relay import EqBarsRelay
 
 if TYPE_CHECKING:
@@ -98,6 +100,33 @@ class EqBarsProvider(PluginProvider):
         value = self.config.get_value("smoothing", DEFAULT_SMOOTHING)
         level = float(value) if isinstance(value, (int, float)) else DEFAULT_SMOOTHING
         return min(0.95, max(0.0, level))
+
+    async def handle_page_request(self, request: web.Request, path: str) -> web.StreamResponse:
+        """
+        Serve the EQ bars viewer page declared in the manifest.
+
+        The page runs sandboxed in its own origin, so it talks to this provider
+        only through relative URLs to the page's own sub-paths: ``players``
+        returns the player list for the picker and ``ws`` streams the band
+        levels of the picked player over a WebSocket.
+        """
+        if path == "ws":
+            return await self._relay.handle_page_ws(request)
+        if path == "players":
+            return web.json_response(
+                [
+                    {
+                        "id": player.player_id,
+                        "name": player.name,
+                        "state": str(player.playback_state),
+                    }
+                    for player in self.mass.players.all_players()
+                    if player.available
+                ]
+            )
+        if path in ("", "index.html"):
+            return web.Response(text=PAGE_HTML, content_type="text/html")
+        return web.Response(status=404, text="Not found")
 
     async def loaded_in_mass(self) -> None:
         """Register the WebSocket relay once the provider is loaded."""
