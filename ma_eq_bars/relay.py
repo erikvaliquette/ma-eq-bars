@@ -363,9 +363,7 @@ class EqBarsTapManager:
         cursor.next_chunk += 1
         tap.emitted += 1
         if tap.emitted % 10 == 1:
-            self.logger.debug(
-                "EQ bars tap for %s emitted chunk %d", tap.player_id, tap.emitted
-            )
+            self.logger.debug("EQ bars tap for %s emitted chunk %d", tap.player_id, tap.emitted)
 
 
 @dataclasses.dataclass
