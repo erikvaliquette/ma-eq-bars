@@ -428,18 +428,6 @@ class EqBarsRelay:
             return ws
         return await self._serve_viewer(request, ws)
 
-    async def handle_page_ws(self, request: web.Request) -> web.WebSocketResponse:
-        """
-        Serve a viewer connection from the provider's own page.
-
-        The provider-page route re-checks the user and the page's scope on every
-        request and runs this as that user, so the token handshake the public
-        route needs does not apply here.
-        """
-        ws = web.WebSocketResponse(heartbeat=25)
-        await ws.prepare(request)
-        return await self._serve_viewer(request, ws)
-
     async def _serve_viewer(
         self, request: web.Request, ws: web.WebSocketResponse
     ) -> web.WebSocketResponse:
