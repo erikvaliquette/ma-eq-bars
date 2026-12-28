@@ -29,7 +29,9 @@ async def test_provider_instance(mass: MusicAssistant) -> None:
     eq_bars = cast("EqBarsProvider", provider)
     entries = await eq_bars.get_config_entries()
     keys = {entry.key for entry in entries}
-    assert {"bars", "min_freq", "max_freq", "smoothing"} <= keys
+    assert {"bars", "min_freq", "max_freq", "smoothing", "bar_color", "bar_color_peak"} <= keys
     assert eq_bars.bars == 32
     assert eq_bars.min_freq == 40
     assert eq_bars.max_freq == 16000
+    assert eq_bars.bar_color == "#3388ff"
+    assert eq_bars.bar_color_peak == "#88ccff"

@@ -8,7 +8,7 @@ The plugin reads the PCM Music Assistant is already decoding for playback, passi
 works with any player whatever protocol it renders over. It exposes a WebSocket endpoint on the
 MA webserver (`/ma_eq_bars?player=<player_id>`) that sends JSON frames:
 
-- `{"type":"stream/start","payload":{"bands":N,"min_freq":Hz,"max_freq":Hz}}` on connect
+- `{"type":"stream/start","payload":{"bands":N,"min_freq":Hz,"max_freq":Hz,"bar_color":"#rrggbb","bar_color_peak":"#rrggbb"}}` on connect
 - `{"type":"bands","payload":{"ts_us":int,"levels":[0..1 x N]}}` per FFT window
 - `{"type":"stream/clear"}` on track change or seek, `{"type":"stream/end"}` on stop
 
@@ -46,3 +46,5 @@ uv run pytest   # checks the manifest, texts, icon and boots a real server with 
 - **Number of bars** — how many frequency bands to show, spaced logarithmically (8–64).
 - **Lowest / highest frequency** — the frequency range of the leftmost/rightmost bar.
 - **Smoothing** — how much each bar keeps of its previous level (0–0.95).
+- **Bar color** — hex color of the equalizer bars (e.g. `#3388ff`).
+- **Peak color** — hex color of the bar peaks for a gradient top (e.g. `#88ccff`).

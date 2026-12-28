@@ -6,7 +6,7 @@ a route on the MA webserver. The frontend renders them as bouncing equalizer
 bars.
 
 Wire format to the browser, all text JSON:
-- {"type":"stream/start","payload":{"bands":N,"min_freq":Hz,"max_freq":Hz}} - once on connect
+- {"type":"stream/start","payload":{"bands":N,"min_freq":Hz,"max_freq":Hz,"bar_color":"#rrggbb","bar_color_peak":"#rrggbb"}} - once on connect
 - {"type":"bands","payload":{"ts_us":int,"levels":[0..1 x N]}} - one per FFT window,
   ts_us is the server-clock time (monotonic µs) at which the window is audible
 - {"type":"stream/clear"} - the track changed or was seeked; drop old levels
@@ -455,6 +455,8 @@ class EqBarsRelay:
                             "bands": self.provider.bars,
                             "min_freq": self.provider.min_freq,
                             "max_freq": self.provider.max_freq,
+                            "bar_color": self.provider.bar_color,
+                            "bar_color_peak": self.provider.bar_color_peak,
                         },
                     }
                 ).decode()
