@@ -22,6 +22,8 @@ DEFAULT_BARS = 32
 DEFAULT_MIN_FREQ = 40
 DEFAULT_MAX_FREQ = 16000
 DEFAULT_SMOOTHING = 0.6
+DEFAULT_BAR_COLOR = "#3388ff"
+DEFAULT_BAR_COLOR_PEAK = "#88ccff"
 
 
 class EqBarsProvider(PluginProvider):
@@ -72,6 +74,20 @@ class EqBarsProvider(PluginProvider):
                 default_value=DEFAULT_SMOOTHING,
                 required=False,
             ),
+            ConfigEntry(
+                key="bar_color",
+                type=ConfigEntryType.STRING,
+                label="bar_color",
+                default_value=DEFAULT_BAR_COLOR,
+                required=False,
+            ),
+            ConfigEntry(
+                key="bar_color_peak",
+                type=ConfigEntryType.STRING,
+                label="bar_color_peak",
+                default_value=DEFAULT_BAR_COLOR_PEAK,
+                required=False,
+            ),
         )
 
     @property
@@ -98,6 +114,18 @@ class EqBarsProvider(PluginProvider):
         value = self.config.get_value("smoothing", DEFAULT_SMOOTHING)
         level = float(value) if isinstance(value, (int, float)) else DEFAULT_SMOOTHING
         return min(0.95, max(0.0, level))
+
+    @property
+    def bar_color(self) -> str:
+        """Return the hex color of the equalizer bars."""
+        value = self.config.get_value("bar_color", DEFAULT_BAR_COLOR)
+        return value if isinstance(value, str) and value else DEFAULT_BAR_COLOR
+
+    @property
+    def bar_color_peak(self) -> str:
+        """Return the hex color of the bar peaks for the gradient top."""
+        value = self.config.get_value("bar_color_peak", DEFAULT_BAR_COLOR_PEAK)
+        return value if isinstance(value, str) and value else DEFAULT_BAR_COLOR_PEAK
 
     async def loaded_in_mass(self) -> None:
         """Register the WebSocket relay once the provider is loaded."""

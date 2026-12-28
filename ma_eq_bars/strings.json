@@ -19,6 +19,14 @@
     "smoothing": {
       "label": "Smoothing",
       "description": "How much each bar keeps of its previous level, 0 to 0.95. Higher values make the bars move more slowly."
+    },
+    "bar_color": {
+      "label": "Bar color",
+      "description": "Hex color of the equalizer bars, e.g. #3388ff."
+    },
+    "bar_color_peak": {
+      "label": "Peak color",
+      "description": "Hex color of the bar peaks for a gradient top, e.g. #88ccff."
     }
   }
 }
